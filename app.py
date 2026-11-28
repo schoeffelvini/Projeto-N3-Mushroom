@@ -503,7 +503,7 @@ with st.sidebar:
         "(https://archive.ics.uci.edu/dataset/73/mushroom)"
     )
 
-    st.caption("Versão 2.1")
+    st.caption("Versão 2.2")
 
 
 # ==========================================
@@ -548,7 +548,7 @@ if pagina == "Visão geral":
 
     with c1:
 
-        with st.container(border=True, height=220):
+        with st.container(border=True):
 
             st.subheader("Distribuição das classes")
 
@@ -779,11 +779,13 @@ elif pagina == "Preparação dos dados":
     c1.metric(
         "Valores ausentes",
         formatar_numero(
-            df.isna().sum().sum()
+            df.replace("?", pd.NA).isna().sum().sum()
         )
     )
 
-    c2.metric("Após tratamento", "0")
+    c2.metric("Após tratamento", formatar_numero(
+        X_train.isna().sum().sum() + X_test.isna().sum().sum()
+    ))
 
     c3.metric(
         "Duplicatas",
@@ -805,7 +807,7 @@ elif pagina == "Preparação dos dados":
 
             st.subheader("Valores ausentes")
 
-            ausentes = df.isna().sum()
+            ausentes = df.replace("?", pd.NA).isna().sum()
 
             ausentes = ausentes[
                 ausentes > 0
@@ -1410,7 +1412,7 @@ elif pagina == "Demonstração":
 
         for coluna in amostra.columns:
 
-            if amostra.iloc[0][coluna] != 1:
+            if amostra.iloc[0][coluna] != 1 or "_" not in coluna:
                 continue
 
             atributo, codigo = coluna.split("_", 1)
@@ -1857,3 +1859,82 @@ elif pagina == "Demonstração":
         )
 
 
+
+# ==========================================
+# METODOLOGIA CRISP-DM
+# ==========================================
+
+elif pagina == "Metodologia":
+
+    cabecalho(
+        "Metodologia CRISP-DM",
+        "Etapas do desenvolvimento, resultados e limitações do projeto."
+    )
+
+    st.subheader("Etapas do projeto")
+    etapas = [
+        ("01 · Entendimento do negócio", "Definir a pergunta de pesquisa: é possível classificar os registros de cogumelos da base como comestíveis ou venenosos a partir de suas características?"),
+        ("02 · Entendimento dos dados", f"Explorar os {formatar_numero(len(df))} registros da base Mushroom, analisar a distribuição das classes e investigar relações com odor e cor do chapéu."),
+        ("03 · Preparação dos dados", "Tratar valores ausentes, remover a coluna constante veil-type, codificar os atributos com One-Hot Encoding e separar os dados em treinamento (80%) e teste (20%)."),
+        ("04 · Modelagem", "Treinar os algoritmos Decision Tree e Random Forest para a classificação binária."),
+        ("05 · Avaliação", "Comparar acurácia, precisão, recall, F1-Score, matrizes de confusão e resultados de validação cruzada."),
+        ("06 · Implantação", "Disponibilizar os resultados e a demonstração acadêmica em um dashboard Streamlit, com código versionado no GitHub.")
+    ]
+
+    for inicio in range(0, len(etapas), 2):
+        for coluna, (titulo, descricao) in zip(st.columns(2), etapas[inicio:inicio + 2]):
+            with coluna:
+                with st.container(border=True):
+                    st.markdown(f"#### {titulo}")
+                    st.write(descricao)
+
+    st.divider()
+    st.subheader("Resultados e recomendação")
+    exibir_grafico(grafico_modelos())
+
+    ranking = avaliacao.sort_values(
+        ["falsos_negativos", "f1_score", "acuracia"],
+        ascending=[True, False, False]
+    )
+    melhor = ranking.iloc[0]
+    empatados = ranking[
+        (ranking["falsos_negativos"] == melhor["falsos_negativos"]) &
+        (ranking["f1_score"] == melhor["f1_score"]) &
+        (ranking["acuracia"] == melhor["acuracia"])
+    ]
+    recomendado = (
+        "Decision Tree" if "Decision Tree" in empatados["modelo"].values
+        else melhor["modelo"]
+    )
+    escolhido = empatados[empatados["modelo"] == recomendado].iloc[0]
+
+    with st.container(border=True):
+        st.markdown(f"### Modelo recomendado: {recomendado}")
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Acurácia no teste", formatar_percentual(escolhido["acuracia"]))
+        c2.metric("F1-Score", formatar_percentual(escolhido["f1_score"]))
+        c3.metric("Falsos negativos", int(escolhido["falsos_negativos"]))
+        if len(empatados) > 1 and recomendado == "Decision Tree":
+            st.write("Os modelos empataram nos critérios de seleção. A árvore de decisão é recomendada para fins acadêmicos por sua interpretabilidade e facilidade de visualização.")
+        else:
+            st.write("A seleção prioriza menos falsos negativos no teste, seguida de maior F1-Score e acurácia.")
+        st.caption("Recomendação restrita ao experimento; a validação cruzada também deve ser considerada na comparação.")
+
+    st.subheader("Conclusão")
+    st.write(
+        f"Neste conjunto de dados, a melhor acurácia no teste foi de "
+        f"{formatar_percentual(avaliacao['acuracia'].max())}. "
+        "Os resultados demonstram que os modelos conseguem aprender padrões "
+        "associados às classes da base estudada. Isso não comprova desempenho "
+        "equivalente em espécies ou amostras externas."
+    )
+
+    st.subheader("Limitações do estudo")
+    st.markdown("""
+- A análise está restrita à base Mushroom utilizada no projeto.
+- Os resultados dependem da qualidade dos dados e da preparação dos atributos.
+- É necessário verificar possíveis vazamentos de dados e avaliar a generalização em bases independentes.
+- As probabilidades dos modelos não são garantias de segurança alimentar.
+    """)
+    st.warning("Projeto exclusivamente acadêmico. Nunca utilize o sistema para decidir se um cogumelo real pode ser consumido.")
+    st.markdown("[Base Mushroom — UCI](https://archive.ics.uci.edu/dataset/73/mushroom) · [Repositório do projeto](https://github.com/schoeffelvini/Projeto-N3-Mushroom)")
